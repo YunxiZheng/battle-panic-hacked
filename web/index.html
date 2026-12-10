@@ -5,15 +5,330 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Battle Panic 修改版</title>
 <style>
-  html, body { margin: 0; padding: 0; height: 100%; background: #0b0f14; overflow: hidden; }
+  @font-face {
+    font-family: "ZCOOL KuaiLe";
+    src: url("fonts/zcool-kuaile.woff2") format("woff2");
+    font-display: swap;
+  }
+  html, body { margin: 0; padding: 0; height: 100%; background: #0b0f14; overflow: hidden; font-family: "ZCOOL KuaiLe", "YouYuan", "幼圆", "Microsoft YaHei", sans-serif; }
   #game { width: 100vw; height: 100vh; }
   ruffle-player { width: 100%; height: 100%; display: block; }
+
+  /* 图鉴入口：关卡选择界面 Home 上方的书签标签 */
+  #codexBtn {
+    position: fixed; z-index: 50; display: none; align-items: center; justify-content: center;
+    border: 3px solid #4a3320; border-left: none; border-radius: 0 10px 10px 0;
+    background: linear-gradient(#f7efd2, #e8d9a8);
+    color: #3a2a18; font-weight: 700; letter-spacing: .12em;
+    box-shadow: 0 3px 0 #2b1c0e, 0 6px 14px rgba(0,0,0,.45);
+    cursor: pointer; user-select: none; white-space: nowrap;
+    text-shadow: 0 1px 0 rgba(255,255,255,.6);
+    writing-mode: vertical-rl; gap: .2em; padding: .35em .2em;
+    transition: width .15s ease, height .15s ease, padding .15s ease;
+  }
+  #codexBtn:hover {
+    writing-mode: horizontal-tb; padding: .35em .9em; gap: .4em;
+    transform: translateY(-1px); filter: brightness(1.05);
+  }
+  #codexBtn:active { transform: translateY(1px); box-shadow: 0 2px 0 #2b1c0e; }
+  #codexBtn .book { font-size: 1.1em; }
+
+  /* 图鉴弹窗 */
+  #codexOverlay {
+    position: fixed; inset: 0; z-index: 100; display: none;
+    background: rgba(10, 8, 4, .66);
+    align-items: center; justify-content: center;
+  }
+  #codexOverlay.open { display: flex; }
+  .codex {
+    width: min(980px, 95vw); max-height: 92vh; display: flex; flex-direction: column;
+    background: #efe7c8; border: 4px solid #4a3320; border-radius: 14px;
+    box-shadow: 0 10px 0 #2b1c0e, 0 24px 60px rgba(0,0,0,.6);
+    color: #3a2a18; overflow: hidden;
+  }
+  .codex-head {
+    display: flex; align-items: center; gap: 14px; padding: 12px 18px 10px;
+    background: linear-gradient(#f7efd2, #efe7c8); border-bottom: 3px solid #4a3320;
+  }
+  .codex-title { font-size: 26px; font-weight: 800; letter-spacing: .18em; text-shadow: 0 2px 0 #fff8; }
+  .tabs { display: flex; gap: 8px; margin-left: auto; }
+  .tab {
+    padding: 6px 18px; border: 3px solid #4a3320; border-radius: 9px;
+    background: #e0cf9a; cursor: pointer; font-weight: 700; color: #3a2a18; font-size: 16px;
+  }
+  .tab.active { background: #f7d97a; box-shadow: inset 0 -3px 0 #c9a94e; }
+  .close {
+    border: 3px solid #4a3320; background: #e8b0a0; border-radius: 9px;
+    width: 34px; height: 34px; cursor: pointer; font-weight: 800; color: #3a2a18; font-size: 16px;
+  }
+  .codex-body { padding: 16px 18px 20px; overflow-y: auto; }
+  .grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
+  @media (max-width: 760px) { .grid { grid-template-columns: 1fr; } }
+
+  .card {
+    border: 3px solid #4a3320; border-radius: 12px; background: #f6efd7;
+    box-shadow: inset 0 0 0 2px #ffffff66; padding: 12px 14px 10px; display: flex; flex-direction: column; gap: 10px;
+  }
+  .card-top { display: flex; gap: 12px; align-items: flex-start; }
+  .portrait {
+    flex: 0 0 96px; width: 96px; height: 96px; border: 3px solid #4a3320; border-radius: 10px;
+    background: radial-gradient(circle at 50% 38%, #fffdf0, #e6d5a5 70%, #d9c48c);
+    display: flex; align-items: center; justify-content: center; overflow: hidden;
+    box-shadow: inset 0 -4px 8px rgba(0,0,0,.12);
+  }
+  .portrait img { width: 92%; height: 92%; object-fit: contain; filter: drop-shadow(0 2px 2px rgba(0,0,0,.25)); }
+  .info { flex: 1; min-width: 0; }
+  .name { font-size: 21px; font-weight: 800; letter-spacing: .06em; }
+  .name .en { font-size: 13px; color: #7a6642; font-weight: 400; margin-left: 8px; letter-spacing: .04em; }
+  .tags { display: flex; gap: 6px; margin: 4px 0 6px; flex-wrap: wrap; }
+  .tag {
+    font-size: 12px; padding: 1px 8px; border: 2px solid #4a3320; border-radius: 999px;
+    background: #e8d9a8; color: #5a441f; letter-spacing: .04em;
+  }
+  .desc { font-size: 13px; line-height: 1.5; color: #5f4a2a; }
+
+  .levels { display: flex; gap: 6px; flex-wrap: wrap; }
+  .lvl {
+    border: 2px solid #4a3320; border-radius: 7px; background: #e0cf9a; color: #3a2a18;
+    padding: 2px 10px; font-size: 13px; font-weight: 700; cursor: pointer; font-family: inherit;
+  }
+  .lvl.active { background: #f7d97a; box-shadow: inset 0 -2px 0 #c9a94e; }
+
+  .stats { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px 10px; }
+  .stat {
+    display: flex; align-items: baseline; justify-content: space-between; gap: 8px;
+    border-bottom: 1px dashed #c3b184; padding: 3px 2px;
+  }
+  .stat .k { font-size: 12px; color: #7a6642; letter-spacing: .04em; }
+  .stat .v { font-size: 18px; font-weight: 800; }
+  .v.hp { color: #b03030; }
+  .v.atk { color: #8a4a00; }
+  .v.spd { color: #2f6fb0; }
+  .v.rng { color: #2f7f5f; }
+  .v.cost { font-size: 14px; color: #5a441f; }
+
+  .codex-foot {
+    display: flex; align-items: center; gap: 12px; padding: 10px 18px;
+    border-top: 3px solid #4a3320; background: #f7efd2; font-size: 13px; color: #6b5636;
+  }
+  .lang-btn {
+    margin-left: auto; padding: 4px 14px; border: 2px solid #4a3320; border-radius: 8px;
+    background: #e0cf9a; cursor: pointer; font-weight: 700; color: #3a2a18; font-size: 13px;
+    font-family: inherit;
+  }
 </style>
 </head>
 <body>
 <div id="game"></div>
 
+<button id="codexBtn" title="单位图鉴"><span class="book">📖</span><span>图鉴</span></button>
+
+<div id="codexOverlay">
+  <div class="codex" role="dialog" aria-label="单位图鉴">
+    <div class="codex-head">
+      <div class="codex-title">单位图鉴</div>
+      <div class="tabs">
+        <button class="tab active" data-tab="ally">我方</button>
+        <button class="tab" data-tab="enemy">敌方</button>
+      </div>
+      <button class="close" id="codexClose" aria-label="关闭">✕</button>
+    </div>
+    <div class="codex-body" id="codexBody"></div>
+    <div class="codex-foot">
+      <span>数值取自游戏角色定义（血量 / 速度 / 攻击 / 造价）</span>
+      <button class="lang-btn" id="langBtn">English</button>
+    </div>
+  </div>
+</div>
+
 <script>
+  const DATA = {
+    ally: [
+      {
+        key: 'footman', name: '步兵', en: 'Footman', img: 'img/footman.png',
+        tags: ['近战', '肉盾'], desc: '廉价的前排肉盾，成规模后能挡住兽人的冲锋。',
+        fields: [
+          { k: '生命', key: 'hp', cls: 'hp' },
+          { k: '攻击力', key: 'atk', cls: 'atk' },
+          { k: '移动速度', key: 'spd', cls: 'spd' },
+          { k: '造价', key: 'cost', cls: 'cost' }
+        ],
+        rows: [
+          { lv: 1, hp: 36, atk: 5, spd: 1.6, cost: '50 金' },
+          { lv: 2, hp: 45, atk: 7, spd: 1.8, cost: '60 金' },
+          { lv: 3, hp: 55, atk: 9, spd: 2.0, cost: '80 金' },
+          { lv: 4, hp: 65, atk: 11, spd: 2.2, cost: '110 金' }
+        ]
+      },
+      {
+        key: 'archer', name: '弓箭手', en: 'Archer', img: 'img/archer.png',
+        tags: ['远程', '脆皮'], desc: '射程最远的输出单位，血量很低，别让兽人贴脸。',
+        fields: [
+          { k: '生命', key: 'hp', cls: 'hp' },
+          { k: '攻击力', key: 'atk', cls: 'atk' },
+          { k: '移动速度', key: 'spd', cls: 'spd' },
+          { k: '射程', key: 'rng', cls: 'rng' },
+          { k: '造价', key: 'cost', cls: 'cost' }
+        ],
+        rows: [
+          { lv: 1, hp: 10, atk: 4, spd: 1.6, rng: 25, cost: '35 金 + 25 木' },
+          { lv: 2, hp: 15, atk: 6, spd: 1.7, rng: 35, cost: '45 金 + 35 木' },
+          { lv: 3, hp: 20, atk: 8, spd: 1.8, rng: 45, cost: '60 金 + 45 木' },
+          { lv: 4, hp: 28, atk: 11, spd: 2.5, rng: 50, cost: '75 金 + 50 木' }
+        ]
+      },
+      {
+        key: 'horseman', name: '骑兵', en: 'Horseman', img: 'img/horseman.png',
+        tags: ['冲锋', '高伤'], desc: '高机动高伤害，擅长冲散投矛手和持盾兽人。',
+        fields: [
+          { k: '生命', key: 'hp', cls: 'hp' },
+          { k: '攻击力', key: 'atk', cls: 'atk' },
+          { k: '移动速度', key: 'spd', cls: 'spd' },
+          { k: '造价', key: 'cost', cls: 'cost' }
+        ],
+        rows: [
+          { lv: 1, hp: 65, atk: 10, spd: 2.7, cost: '150 金 + 50 木' },
+          { lv: 2, hp: 100, atk: 15, spd: 3.0, cost: '200 金 + 60 木' },
+          { lv: 3, hp: 165, atk: 23, spd: 3.5, cost: '300 金 + 70 木' },
+          { lv: 4, hp: 280, atk: 38, spd: 4.0, cost: '500 金 + 90 木' }
+        ]
+      }
+    ],
+    enemy: [
+      {
+        key: 'orc', name: '绿皮兽人', en: 'Orc', img: 'img/orc.png',
+        tags: ['兽人', '成群'], desc: '数量最多的基础兽人，单体很弱，但成群冲锋很难缠。',
+        fields: [
+          { k: '生命', key: 'hp', cls: 'hp' },
+          { k: '攻击力', key: 'atk', cls: 'atk' },
+          { k: '移动速度', key: 'spd', cls: 'spd' }
+        ],
+        rows: [
+          { lv: 1, hp: 15, atk: 2, spd: 1.5 },
+          { lv: 2, hp: 25, atk: 4, spd: 1.8 },
+          { lv: 3, hp: 40, atk: 9, spd: 1.5 },
+          { lv: 4, hp: 90, atk: 15, spd: 1.5 },
+          { lv: 5, hp: 225, atk: 30, spd: 1.5 }
+        ]
+      },
+      {
+        key: 'redorc', name: '红皮兽人', en: 'Red Orc', img: 'img/redorc.png',
+        tags: ['兽人', '精锐'], desc: '更凶悍的兽人战士，血厚攻高，后期成片出现。',
+        fields: [
+          { k: '生命', key: 'hp', cls: 'hp' },
+          { k: '攻击力', key: 'atk', cls: 'atk' },
+          { k: '移动速度', key: 'spd', cls: 'spd' }
+        ],
+        rows: [
+          { lv: 1, hp: 25, atk: 5, spd: 1.6 },
+          { lv: 2, hp: 40, atk: 7, spd: 1.7 },
+          { lv: 3, hp: 75, atk: 15, spd: 1.3 },
+          { lv: 4, hp: 250, atk: 25, spd: 1.2 },
+          { lv: 5, hp: 500, atk: 40, spd: 1.3 }
+        ]
+      },
+      {
+        key: 'mega', name: '巨型兽人', en: 'Mega Orc', img: 'img/mega.png',
+        tags: ['首领', '高血'], desc: '关卡首领级单位，血量极高，需要骑兵和技能集中处理。',
+        fields: [
+          { k: '生命', key: 'hp', cls: 'hp' },
+          { k: '攻击力', key: 'atk', cls: 'atk' },
+          { k: '移动速度', key: 'spd', cls: 'spd' }
+        ],
+        rows: [
+          { lv: '绿', hp: 12500, atk: 65, spd: 2.0 },
+          { lv: '红', hp: 25000, atk: 90, spd: 2.0 }
+        ]
+      }
+    ]
+  };
+
+  const $ = (s) => document.querySelector(s);
+  const overlay = $('#codexOverlay');
+  const body = $('#codexBody');
+  const btn = $('#codexBtn');
+  let tab = 'ally';
+
+  function unitCard(u) {
+    const first = u.rows[0];
+    const lvLabel = (r) => (typeof r.lv === 'number' ? 'Lv.' + r.lv : r.lv);
+    return `
+      <div class="card" data-unit="${u.key}">
+        <div class="card-top">
+          <div class="portrait"><img src="${u.img}" alt="${u.name}"></div>
+          <div class="info">
+            <div class="name">${u.name}<span class="en">${u.en}</span></div>
+            <div class="tags">${u.tags.map(t => `<span class="tag">${t}</span>`).join('')}</div>
+            <div class="desc">${u.desc}</div>
+          </div>
+        </div>
+        <div class="levels">
+          ${u.rows.map((r, i) => `<button class="lvl ${i === 0 ? 'active' : ''}" data-i="${i}">${lvLabel(r)}</button>`).join('')}
+        </div>
+        <div class="stats">
+          ${u.fields.map(f => `
+            <div class="stat"><span class="k">${f.k}</span>
+              <span class="v ${f.cls || ''}" data-f="${f.key}">${first[f.key]}</span>
+            </div>`).join('')}
+        </div>
+      </div>`;
+  }
+
+  function render() {
+    const units = DATA[tab];
+    body.innerHTML = `<div class="grid">${units.map(unitCard).join('')}</div>`;
+    body.querySelectorAll('.card').forEach(card => {
+      const unit = units.find(u => u.key === card.dataset.unit);
+      card.querySelectorAll('.lvl').forEach(b => {
+        b.addEventListener('click', () => {
+          card.querySelectorAll('.lvl').forEach(x => x.classList.toggle('active', x === b));
+          const row = unit.rows[parseInt(b.dataset.i, 10)];
+          unit.fields.forEach(f => {
+            const el = card.querySelector(`[data-f="${f.key}"]`);
+            if (el) el.textContent = row[f.key];
+          });
+        });
+      });
+    });
+  }
+
+  document.querySelectorAll('.tab').forEach(el => {
+    el.addEventListener('click', () => {
+      tab = el.dataset.tab;
+      document.querySelectorAll('.tab').forEach(x => x.classList.toggle('active', x === el));
+      render();
+    });
+  });
+
+  function openCodex() { overlay.classList.add('open'); render(); }
+  function closeCodex() { overlay.classList.remove('open'); }
+  btn.addEventListener('click', openCodex);
+  $('#codexClose').addEventListener('click', closeCodex);
+  overlay.addEventListener('click', (e) => { if (e.target === overlay) closeCodex(); });
+  document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeCodex(); });
+
+  $('#langBtn').addEventListener('click', () => {
+    const url = new URL(location.href);
+    const cur = url.searchParams.get('lang') || 'zh';
+    url.searchParams.set('lang', cur === 'zh' ? 'en' : 'zh');
+    location.href = url.toString();
+  });
+
+  function placeButton() {
+    const player = document.querySelector('ruffle-player');
+    if (!player) return;
+    const r = player.getBoundingClientRect();
+    const stageW = 800, stageH = 620;
+    const scale = Math.min(r.width / stageW, r.height / stageH);
+    const ox = r.left + (r.width - stageW * scale) / 2;
+    const oy = r.top + (r.height - stageH * scale) / 2;
+    btn.style.display = 'flex';
+    btn.style.left = ox + 'px';
+    btn.style.top = (oy + 330 * scale) + 'px';
+    btn.style.fontSize = Math.max(12, 15 * scale) + 'px';
+    btn.style.height = (58 * scale) + 'px';
+  }
+
   window.RufflePlayer = window.RufflePlayer || {};
   window.RufflePlayer.config = {
     autoplay: "on",
@@ -27,12 +342,21 @@
 </script>
 <script src="ruffle/ruffle.js"></script>
 <script>
-  window.addEventListener("DOMContentLoaded", function () {
-    var ruffle = window.RufflePlayer.newest();
-    var player = ruffle.createPlayer();
-    document.getElementById("game").appendChild(player);
-    var api = typeof player.ruffle === "function" ? player.ruffle() : player;
-    api.load("game.swf");
+  window.addEventListener('DOMContentLoaded', function () {
+    const params = new URLSearchParams(location.search);
+    const lang = params.get('lang') || localStorage.getItem('bp-lang') || 'zh';
+    localStorage.setItem('bp-lang', lang);
+    const swf = lang === 'en' ? 'game.swf' : 'game-zh.swf';
+
+    const ruffle = window.RufflePlayer.newest();
+    const player = ruffle.createPlayer();
+    document.getElementById('game').appendChild(player);
+    const api = typeof player.ruffle === 'function' ? player.ruffle() : player;
+    api.load(swf);
+
+    setTimeout(placeButton, 300);
+    window.addEventListener('resize', placeButton);
+    if (window.ResizeObserver) new ResizeObserver(placeButton).observe(player);
   });
 </script>
 </body>
